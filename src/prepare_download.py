@@ -1,11 +1,11 @@
-"""Size-targeted AV1 encoding performed only during downloads."""
+"""Size-targeted H.264 encoding performed only during downloads."""
 
 import json
 import math
 import os
 import subprocess
 
-TARGET_BYTES = 180_000_000
+TARGET_BYTES = 200_000_000
 SIZE_TOLERANCE = 1.02
 
 
@@ -35,41 +35,41 @@ def video_budget(info):
 
 
 def prepare_download(source, destination, run):
-    """Keep small native AV1 files; encode larger ones before publishing atomically.
+    """Keep small native H.264 files; encode larger ones before publishing atomically.
 
     Both paths are in a private download staging directory. The caller publishes
     only a successfully prepared file; an existing film is never partially replaced.
     """
     info = probe(source)
     video = next(s for s in info['streams'] if s.get('codec_type') == 'video')
-    if video.get('codec_name') != 'av1':
-        raise ValueError('Expected an AV1 download.')
+    if video.get('codec_name') != 'h264':
+        raise ValueError('Expected an H.264 download.')
     if os.path.getsize(source) <= TARGET_BYTES:
-        print('AV1 download is already within 180 MB; keeping it unchanged.', flush=True)
+        print('H.264 download is already within 200 MB; keeping it unchanged.', flush=True)
         return source
 
     bitrate = video_budget(info)
     duration = float(info['format']['duration'])
     for attempt in range(2):
-        print(f'Encoding AV1 download to approximately 180 MB ({bitrate / 1e6:.3f} Mbps video).', flush=True)
+        print(f'Encoding H.264 download to approximately 200 MB ({bitrate / 1e6:.3f} Mbps video).', flush=True)
         run([
             'ffmpeg', '-nostdin', '-y', '-hide_banner', '-nostats',
             '-i', source, '-map', '0:v:0', '-map', '0:a?',
-            '-c:v', 'libsvtav1', '-preset', '6', '-b:v', str(bitrate),
-            '-svtav1-params', 'lp=4', '-pix_fmt', 'yuv420p', '-c:a', 'copy',
+            '-c:v', 'libx264', '-preset', 'medium', '-b:v', str(bitrate),
+            '-threads', '4', '-pix_fmt', 'yuv420p', '-c:a', 'copy',
             '-movflags', '+faststart', '-stats_period', '30', '-progress', 'pipe:1',
             destination,
         ], timeout=7200)
         encoded = probe(destination)
         stream = next(s for s in encoded['streams'] if s.get('codec_type') == 'video')
-        if (stream.get('codec_name') != 'av1'
+        if (stream.get('codec_name') != 'h264'
                 or (stream.get('width'), stream.get('height')) != (video.get('width'), video.get('height'))
                 or stream.get('r_frame_rate') != video.get('r_frame_rate')
                 or abs(float(encoded['format']['duration']) - duration) > 1):
             raise RuntimeError('Encoded download failed codec, resolution, frame rate, or duration validation.')
         size = os.path.getsize(destination)
         if 0 < size <= TARGET_BYTES * SIZE_TOLERANCE:
-            print(f'AV1 download ready: {size / 1e6:.1f} MB.', flush=True)
+            print(f'H.264 download ready: {size / 1e6:.1f} MB.', flush=True)
             return destination
         bitrate = int(bitrate * TARGET_BYTES / max(size, 1) * 0.98)
-    raise RuntimeError('Encoded download exceeds the 180 MB target tolerance.')
+    raise RuntimeError('Encoded download exceeds the 200 MB target tolerance.')

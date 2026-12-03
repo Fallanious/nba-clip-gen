@@ -282,7 +282,7 @@ class TestRealYtDlpCli:
         assert opts["merge_output_format"] == "mp4"
         assert opts["restrictfilenames"] is False
         assert opts["noplaylist"] is True
-        assert opts["format"] == "bv[vcodec^=av01][height<=720]+ba[acodec^=mp4a]/b[vcodec^=av01][height<=720]"
+        assert opts["format"] == "bv[vcodec^=avc1][height<=720]+ba[acodec^=mp4a]/b[vcodec^=avc1][acodec^=mp4a][height<=720]"
         assert "node" in opts["js_runtimes"]
         assert "%(title)s" in str(opts["outtmpl"])
 

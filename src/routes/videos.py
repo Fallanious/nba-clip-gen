@@ -113,7 +113,7 @@ def game_output_name(filename, ext=".mkv"):
 def serve_video(filename):
     """Serve a video file from the film directory with range request support.
 
-    Full games are served unchanged. Playback requires AV1 support for AV1 downloads.
+    Full games are served unchanged. New downloads use H.264 video and AAC audio for mobile playback.
     """
     film_dir = os.path.join(BASE_DIR, "film")
     kwargs = {"conditional": True}
@@ -179,3 +179,19 @@ def get_suggested_pbp(video_path):
         "bbref_url": result["bbref_url"],
         "reason": f"File {result['expected_pbp']} not found. You may need to scrape it first.",
     })
+
+
+@bp.route("/api/daily-games")
+def daily_games():
+    from datetime import date
+    from flask import request
+    from daily_games import discover, yesterday
+
+    try:
+        day = date.fromisoformat(request.args["date"]) if request.args.get("date") else yesterday()
+    except ValueError:
+        return jsonify(error="Choose a valid game date."), 400
+    try:
+        return jsonify(discover(day))
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return jsonify(error="Could not read the NBA schedule. Please retry."), 502

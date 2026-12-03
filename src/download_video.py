@@ -394,7 +394,7 @@ def build_ytdlp_cmd(url, resolution=None, runtime=None, output_template=None):
         "--no-playlist",
         "--js-runtimes", runtime,
         "-S", f"res:{res},+size",
-        "-f", f"bv[vcodec^=av01][height<={res}]+ba[acodec^=mp4a]/b[vcodec^=av01][height<={res}]",
+        "-f", f"bv[vcodec^=avc1][height<={res}]+ba[acodec^=mp4a]/b[vcodec^=avc1][acodec^=mp4a][height<={res}]",
         "--merge-output-format", "mp4",
         "--remux-video", "mp4",
         "--socket-timeout", str(socket_timeout),

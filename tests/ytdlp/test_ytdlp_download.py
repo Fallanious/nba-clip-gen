@@ -16,7 +16,7 @@ def test_exact_argv_default(which):
     assert os.path.basename(argv[0]) in ("yt-dlp", "yt-dlp.exe") or argv[:3][-1] == "yt_dlp"  # binary or `python -m yt_dlp`
     assert flag_value(argv, "--js-runtimes") == "node"
     assert flag_value(argv, "-S") == "res:720,+size"
-    assert flag_value(argv, "-f") == "bv[vcodec^=av01][height<=720]+ba[acodec^=mp4a]/b[vcodec^=av01][height<=720]"
+    assert flag_value(argv, "-f") == "bv[vcodec^=avc1][height<=720]+ba[acodec^=mp4a]/b[vcodec^=avc1][acodec^=mp4a][height<=720]"
     assert flag_value(argv, "--merge-output-format") == "mp4"
     assert flag_value(argv, "--remux-video") == "mp4"
     assert argv[-1] == URL                      # URL last, never interpolated into another arg

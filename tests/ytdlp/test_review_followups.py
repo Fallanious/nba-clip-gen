@@ -306,8 +306,8 @@ def test_film_route_mimetype_mkv(tmp_path, monkeypatch):
     assert resp.headers["Content-Type"].split(";")[0].strip() != "application/octet-stream"
 
 
-def test_full_game_docs_note_av1_support():
+def test_full_game_docs_note_mobile_format():
     readme = open(os.path.join(REPO_ROOT, "README.md"), encoding="utf-8").read()
     import routes.videos as videos
     for text in (readme, videos.serve_video.__doc__ or ""):
-        assert "requires AV1 support" in text
+        assert "H.264 video and AAC audio" in text

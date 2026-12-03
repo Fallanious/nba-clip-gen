@@ -105,7 +105,7 @@ Required packages:
 
 ### Step 1: Download Video from YouTube
 
-Download NBA game footage as AV1 in MP4:
+Download NBA game footage as H.264 in MP4:
 
 ```bash
 python3 src/download_video.py "https://www.youtube.com/watch?v=VIDEO_ID"
@@ -115,12 +115,11 @@ python3 src/download_video.py "https://www.youtube.com/watch?v=VIDEO_ID"
 
 **Configuration:**
 
-The downloader selects native AV1 video with AAC audio and packages it as MP4.
-Resolution is capped at 720p by default. Files above 180 MB are encoded with
-SVT-AV1 preset 6 to target 180 MB, preserving frame rate and copying audio.
-Smaller files are kept unchanged. Encoding can take several minutes. Downloads fail if no matching format
-exists. Playback requires AV1 support in the browser/device. MP4 clips are
-currently converted to H.264/AAC for compatibility.
+The downloader selects H.264 video and AAC audio for mobile playback and saves
+them in MP4. The default resolution limit is 720p. Downloads up to 200 MB skip
+re-encoding. For larger files, FFmpeg uses libx264 to target 200 MB while
+preserving frame rate and copying the AAC audio. Downloads fail if YouTube
+offers no matching format.
 
 You can configure the maximum resolution:
 
@@ -351,11 +350,24 @@ This project is for educational and personal use only. Respect YouTube's Terms o
 Uploads send the original local file unchanged: no codec conversion, resizing,
 audio removal, remuxing, or size-targeted encoding. Existing stored games are unchanged.
 
-Downloads require native AV1 video (up to 720p by default) and prefer AAC audio,
-merged/remuxed into MP4 without re-encoding. If no matching stream is available,
-the download fails rather than falling back to a different codec. Files over 180 MB are re-encoded during download, using a duration-based bitrate
-budget including audio and container overhead. Outputs allow 2% size tolerance,
-with one retry if oversized. Files already within budget avoid another encode.
-Uploads never perform this conversion.
+The download size budget includes audio and container overhead. Encoded files
+allow a 2% tolerance above 200 MB, with one retry if oversized.
 
 Generated MP4 clips currently use H.264/AAC when the source requires conversion.
+
+## Daily NBA setup
+
+In Splice, choose **Find yesterday’s games** (Eastern time) or load a date.
+CLIP checks ESPN for completed games and compares both teams and the date
+against the latest 150 uploads from the NBA YouTube channel. For missing
+matches, use the search link and paste a highlight URL. Standard NBA highlight
+filenames enable automatic local film detection. Other filenames may require
+manual selection in Splice.
+
+Start downloads as you browse. Once a film appears, choose **Set up**, fetch
+missing play-by-play, and use **Match plays** to mark the scoreboard and adjust
+buffer and sample interval. Start the job before opening another film.
+Unsubmitted settings are not saved across films. Track jobs in Processes.
+
+For the same results as JSON, run `python3 src/daily_games.py` with an optional
+ISO date such as `2026-11-30`.
