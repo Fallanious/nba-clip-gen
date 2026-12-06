@@ -306,7 +306,7 @@ def parse_scoreboard_response(response_text):
     return None
 
 
-GROUP_WINDOW_S = 5
+GROUP_WINDOW_S = 2
 
 
 def time_to_seconds(time_str):
@@ -527,12 +527,25 @@ def merge_play_group(plays):
     }
 
 
+def _skip_match_event(play):
+    """Recognize NBA event types and description-only play-by-play feeds."""
+    if str(play.get("action_type", "")).strip().lower() in {"timeout", "substitution"}:
+        return True
+    description = (play.get("description") or "").strip()
+    return bool(re.search(
+        r"\btime[ -]?out\b|^(?:sub|substitution)\s*:|\benters the game for\b",
+        description, re.IGNORECASE,
+    ))
+
+
 def cluster_play_groups(plays, time_window=GROUP_WINDOW_S):
     """Partition consecutive plays by same quarter and window vs group start.
 
     Game clock counts down, so prev_time - play_time is elapsed time in the
     cluster. Matcher condensation and persist grouping identity both use this.
     """
+    # Filter after indexing so skipped events cannot anchor a clip or shift IDs.
+    plays = [play for play in plays if not _skip_match_event(play)]
     if not plays:
         return []
     groups = []
@@ -808,7 +821,7 @@ def main():
         )
         print(
             f"✓ Clips stored: {report['inserted']} inserted, "
-            f"{report['noop']} already stored, "
+            f"{report['updated']} updated, {report['noop']} unchanged, "
             f"{report['players_linked']} player links"
         )
         if report["players_skipped"]:

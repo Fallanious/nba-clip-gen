@@ -86,3 +86,22 @@ def test_expand_rejects_duplicate_original_indexes():
         assert "duplicate" in str(exc)
     else:
         raise AssertionError("expected duplicate refusal")
+
+
+def test_timeouts_and_substitutions_never_anchor_or_join_matches():
+    base = _raw()[0]
+    events = [
+        dict(base, time="10:41.0", action_type="Timeout", description="Break"),
+        dict(base, time="10:40.0", description="Philadelphia full timeout"),
+        dict(base, time="10:38.0"),
+        dict(base, time="10:38.0", action_type="Substitution", description="Change"),
+        dict(base, time="10:38.0", description="SUB: Edwards FOR Bona"),
+        dict(base, time="10:38.0", description="J. Walker enters the game for J. Pickett"),
+        dict(base, time="10:38.0", description="Shooting foul"),
+    ]
+    stamped = stamp_original_play_indexes(events)
+    assert condense_plays(stamped[:2]) == []
+    group, = condense_plays(stamped)
+    assert group["time"] == "10:38.0"
+    assert group["original_play_indexes"] == [2, 6]
+    assert canonical_group_indexes(stamped) == ((2, 6),)

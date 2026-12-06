@@ -6,13 +6,9 @@ timing, not per-event timing). Each row keeps that event's own play_index,
 period, game_clock, and description.
 
 Writes run in one transaction after matcher output is complete.
-Exact reruns leave clip rows unchanged. Occupied mismatching keys abort the whole transaction.
-Changed PBP source or changed canonical full-PBP grouping aborts the whole
-transaction, including when incoming play_index keys are disjoint.
-Identical source plus identical full grouping may insert additional selected
-groups whose indexes do not overlap stored rows. Group identity is that full
-canonical grouping, not the player-filter selected subset.
-Never deletes. Never overwrites a clip row.
+Reruns refresh matched windows and grouping metadata in place. Unmatched rows
+retain their last match, so partial runs can have different grouping hashes.
+Changed PBP sources and conflicting event identities abort the transaction.
 Each clip is linked to clip_players in that same pass, using the clip id just
 inserted. A rerun that leaves the clip row unchanged still fills missing links.
 A display name that is not exactly one player on the game's two teams is skipped.
@@ -413,15 +409,6 @@ def game_source_conflict(existing_attributes: list[Any], pbp_hash: str) -> bool:
     return False
 
 
-def game_grouping_conflict(existing_attributes: list[Any], grouping_hash: str) -> bool:
-    """True when any stored clip is missing grouping_sha256 or disagrees with full grouping."""
-    for attrs in existing_attributes:
-        parsed = _parse_stored_attributes(attrs)
-        if parsed is None or parsed.get(ATTR_GROUPING) != grouping_hash:
-            return True
-    return False
-
-
 def assert_rows_match_frozen_source(
     rows: list[Mapping[str, Any]],
     original_plays: Any,
@@ -448,23 +435,6 @@ def assert_rows_match_frozen_source(
             raise PersistRefused("persist refused: matched event does not match frozen PBP source")
         if source.get("description") != row["description"]:
             raise PersistRefused("persist refused: matched event does not match frozen PBP source")
-
-
-def _rows_conflict(existing: Mapping[str, Any], incoming: Mapping[str, Any], pbp_hash: str) -> bool:
-    attrs = existing["attributes"] or {}
-    if isinstance(attrs, str):
-        attrs = json.loads(attrs)
-    return not (
-        int(existing["period"]) == incoming["period"]
-        and existing["description"] == incoming["description"]
-        and existing["game_clock"] == incoming["game_clock"]
-        and Decimal(existing["video_start_s"]) == incoming["video_start_s"]
-        and Decimal(existing["video_end_s"]) == incoming["video_end_s"]
-        and attrs.get(ATTR_INDEXES) == incoming["shared_sequence_indexes"]
-        and attrs.get(ATTR_PBP) == pbp_hash
-        and attrs.get(ATTR_GROUPING) == incoming["grouping_sha256"]
-        and attrs.get(ATTR_TIMING) == TIMING_SHARED
-    )
 
 
 def _ensure_game_play_unique(conn) -> None:
@@ -599,7 +569,7 @@ def persist_matched_output(
     pbp_hash: str,
     original_plays: Any,
 ) -> dict[str, int]:
-    """Insert matched original events. One transaction. Guard before connect."""
+    """Insert or refresh matched original events. One transaction. Guard before connect."""
     conn_params = assert_persist_ready(database_url)
     if not BBREF_ID_RE.fullmatch(game_bbref_id or ""):
         raise PersistRefused("persist refused: game bbref_id is not a Basketball-Reference id")
@@ -613,8 +583,7 @@ def persist_matched_output(
             raise PersistRefused(
                 "persist refused: matched group is not in the canonical full-PBP grouping"
             )
-        row["grouping_sha256"] = grouping_hash
-    report = {"inserted": 0, "noop": 0, "players_linked": 0, "players_skipped": 0}
+    report = {"inserted": 0, "updated": 0, "noop": 0, "players_linked": 0, "players_skipped": 0}
 
     import psycopg
     from psycopg.errors import UniqueViolation
@@ -667,14 +636,17 @@ def persist_matched_output(
                     raise PersistRefused(
                         "persist refused: saved PBP does not match clips already stored for this game"
                     )
-                if game_grouping_conflict(existing_attrs, grouping_hash):
-                    raise PersistRefused(
-                        "persist refused: canonical grouping does not match clips already stored for this game"
-                    )
 
                 for row in rows:
                     source = original_plays[row["play_index"]]
                     nba_identity = {k: source[k] for k in ("nba_action_id", "nba_game_id") if k in source}
+                    metadata = {
+                        **nba_identity,
+                        ATTR_INDEXES: row["shared_sequence_indexes"],
+                        ATTR_PBP: pbp_hash,
+                        ATTR_GROUPING: grouping_hash,
+                        ATTR_TIMING: TIMING_SHARED,
+                    }
                     existing = occupied.get(row["play_index"])
                     if existing is None:
                         inserted = conn.execute(
@@ -698,15 +670,7 @@ def persist_matched_output(
                                 row["game_clock"],
                                 row["description"],
                                 row["action_type"],
-                                Jsonb(
-                                    {
-                                        **nba_identity,
-                                        ATTR_INDEXES: row["shared_sequence_indexes"],
-                                        ATTR_PBP: pbp_hash,
-                                        ATTR_GROUPING: grouping_hash,
-                                        ATTR_TIMING: TIMING_SHARED,
-                                    }
-                                ),
+                                Jsonb(metadata),
                                 row["video_start_s"],
                                 row["video_end_s"],
                             ),
@@ -714,17 +678,35 @@ def persist_matched_output(
                         report["inserted"] += 1
                         clip_id = inserted[0]
                     else:
-                        # A reviewed migration preserves the cut from the original
-                        # footage. A later scan may sample a different frame.
-                        migrated = (nba_identity and "legacy_event" in existing["attributes"]
-                                    and all(existing["attributes"].get(k) == v for k,v in nba_identity.items())
-                                    and all(existing[k] == row[k] for k in ("description", "game_clock", "period")))
-                        if not migrated and _rows_conflict(existing, row, pbp_hash):
+                        attrs = existing["attributes"]
+                        if any(existing[k] != row[k] for k in ("period", "game_clock", "description")) or any(
+                            k in attrs and attrs[k] != v for k, v in nba_identity.items()
+                        ):
                             raise PersistRefused(
                                 "persist refused: occupied play_index does not match this event"
                             )
-                        report["noop"] += 1
                         clip_id = existing["id"]
+                        # Keep the ID, player links and unrelated attributes (including
+                        # migration history). Only refresh events found by this scan.
+                        changed = (
+                            existing["video_start_s"] != row["video_start_s"]
+                            or existing["video_end_s"] != row["video_end_s"]
+                            or any(attrs.get(k) != v for k, v in metadata.items())
+                        )
+                        if changed:
+                            conn.execute(
+                                """
+                                UPDATE clips
+                                SET video_start_s = %s, video_end_s = %s,
+                                    attributes = attributes || %s, updated_at = now()
+                                WHERE id = %s AND game_id = %s
+                                """,
+                                (row["video_start_s"], row["video_end_s"], Jsonb(metadata),
+                                 clip_id, game_id),
+                            )
+                            report["updated"] += 1
+                        else:
+                            report["noop"] += 1
                     _link_clip_players(
                         conn,
                         roster_cache,

@@ -33,10 +33,11 @@ SCHEMA = Path(__file__).with_name("schema_dev_clips.sql")
 GAME = "202601010FIC"
 
 
-def _stored(inserted, noop, linked=0, skipped=0):
+def _stored(inserted, noop, linked=0, skipped=0, updated=0):
     return {
         "inserted": inserted,
         "noop": noop,
+        "updated": updated,
         "players_linked": linked,
         "players_skipped": skipped,
     }
@@ -298,6 +299,21 @@ def test_exact_rerun_is_noop(postgres_url):
     assert report == _stored(0, 2, skipped=1)
 
 
+def test_buffer_only_rerun_updates_existing_windows(postgres_url):
+    import psycopg
+
+    _reset(postgres_url)
+    digest, stamped = _frozen(MEMBERS)
+    _persist(postgres_url, [_group(MEMBERS)], digest, stamped)
+    query = "SELECT id, video_end_s FROM clips ORDER BY play_index"
+    with psycopg.connect(postgres_url) as conn:
+        before = conn.execute(query).fetchall()
+    report = _persist(postgres_url, [_group(MEMBERS, end=17)], digest, stamped)
+    assert report == _stored(0, 0, skipped=1, updated=2)
+    with psycopg.connect(postgres_url) as conn:
+        assert conn.execute(query).fetchall() == [(clip_id, 17) for clip_id, _ in before]
+
+
 def test_occupied_mismatch_rolls_back_entire_transaction(postgres_url):
     import psycopg
 
@@ -311,6 +327,8 @@ def test_occupied_mismatch_rolls_back_entire_transaction(postgres_url):
     }
     digest, stamped = _frozen(MEMBERS + [other])
     _persist(postgres_url, [_group(MEMBERS)], digest, stamped)
+    with psycopg.connect(postgres_url) as conn:
+        conn.execute("UPDATE clips SET description = 'different event' WHERE play_index = 3")
     with pytest.raises(PersistRefused, match="occupied play_index"):
         _persist(
             postgres_url,
@@ -321,6 +339,7 @@ def test_occupied_mismatch_rolls_back_entire_transaction(postgres_url):
     with psycopg.connect(postgres_url) as conn:
         indexes = [r[0] for r in conn.execute("SELECT play_index FROM clips ORDER BY play_index")]
         assert indexes == [2, 3]
+        assert conn.execute("SELECT video_start_s FROM clips WHERE play_index = 2").fetchone()[0] == 10
 
 
 def test_missing_parent_game_refuses(postgres_url):
@@ -411,26 +430,30 @@ def test_same_source_same_grouping_incremental_disjoint_selection_inserts(postgr
         assert len(groups) == 1
 
 
-def test_changed_full_grouping_disjoint_keys_refuses(postgres_url):
+def test_regrouped_partial_rerun_preserves_ids_and_unmatched_rows(postgres_url, monkeypatch):
     import psycopg
+    import persist_matcher_clips as writer
 
     _reset(postgres_url)
-    later = {
-        "play_index": 9,
-        "quarter": 2,
-        "time": "1:00.0",
-        "team": "76ers",
-        "description": "T. Maxey makes 3-pt jump shot",
-    }
-    digest, stamped = _frozen(MEMBERS + [later])
-    assert _persist(postgres_url, [_group(MEMBERS)], digest, stamped) == _stored(2, 0, skipped=1)
-    regrouped = [dict(play) for play in stamped]
-    regrouped[3] = dict(regrouped[3], time="1:11.0")
-    with pytest.raises(PersistRefused, match="canonical grouping"):
-        _persist(postgres_url, [_group([later], start=20, end=26)], digest, regrouped)
+    members = [dict(MEMBERS[0], time="10:41.0"), dict(MEMBERS[1], time="10:38.0")]
+    digest, stamped = _frozen(members)
+    monkeypatch.setattr(writer, "GROUP_WINDOW_S", 5)
+    _persist(postgres_url, [_group(members)], digest, stamped)
+    query = "SELECT id, video_start_s, duration_s, attributes FROM clips ORDER BY play_index"
     with psycopg.connect(postgres_url) as conn:
-        indexes = [r[0] for r in conn.execute("SELECT play_index FROM clips ORDER BY play_index")]
-        assert indexes == [2, 3]
+        conn.execute("""UPDATE clips SET attributes = attributes || '{"reviewed":true}'::jsonb""")
+        before = conn.execute(query).fetchall()
+    monkeypatch.setattr(writer, "GROUP_WINDOW_S", 2)
+    matched = [_group([members[1]], start=13, end=20)]
+    assert _persist(postgres_url, matched, digest, stamped)["updated"] == 1
+    assert _persist(postgres_url, matched, digest, stamped)["noop"] == 1
+    with psycopg.connect(postgres_url) as conn:
+        first, second = conn.execute(query).fetchall()
+    assert first == before[0]
+    assert second[:3] == (before[1][0], 13, 7)
+    assert second[3]["reviewed"]
+    assert second[3]["shared_sequence_indexes"] == [3]
+    assert second[3]["grouping_sha256"] != before[1][3]["grouping_sha256"]
 
 
 def test_selected_singleton_refuses_when_canonical_group_is_compound(postgres_url):
@@ -487,7 +510,7 @@ def test_file_mutation_after_load_persists_frozen_hash(postgres_url, tmp_path):
         assert row["description"] == "loaded event"
 
 
-def test_concurrent_changed_grouping_serialized(postgres_url):
+def test_concurrent_disjoint_matches_keep_each_runs_grouping(postgres_url):
     import psycopg
 
     _reset(postgres_url)
@@ -537,16 +560,12 @@ def test_concurrent_changed_grouping_serialized(postgres_url):
     t1.join(timeout=30)
     t2.join(timeout=30)
     assert not t1.is_alive() and not t2.is_alive()
-    statuses = [item[0] for item in outcomes]
-    assert statuses.count("ok") == 1
-    assert statuses.count("refuse") == 1
-    loser = [item for item in outcomes if item[0] == "refuse"][0]
-    assert "canonical grouping" in loser[1]
+    assert [item[0] for item in outcomes] == ["ok", "ok"]
     with psycopg.connect(postgres_url) as conn:
         rows = conn.execute("SELECT play_index, attributes FROM clips ORDER BY play_index").fetchall()
-        assert len(rows) == 1
-        groupings = {row[1]["grouping_sha256"] for row in rows}
-        assert len(groupings) == 1
+        assert [r[0] for r in rows] == [0, 5]
+        assert len({r[1]["grouping_sha256"] for r in rows}) == 2
+
 
 
 def test_concurrent_disjoint_v1_v2_serialized(postgres_url):
@@ -689,12 +708,12 @@ def test_main_stubbed_vision_persists_matcher_output_shape(postgres_url, tmp_pat
     assert rows[0]["video_start_s"] == rows[1]["video_start_s"]
     assert rows[0]["video_end_s"] == rows[1]["video_end_s"]
     assert float(rows[0]["video_start_s"]) == 0
-    assert float(rows[0]["video_end_s"]) == 1
+    assert float(rows[0]["video_end_s"]) == 2
     assert "White" in rows[0]["description"]
     assert rows[1]["description"] == "Offensive rebound by Team"
     saved = json.loads((tmp_path / "out.json").read_text())
     assert saved[0]["video_start"] == 0
-    assert saved[0]["video_end"] == 1
+    assert saved[0]["video_end"] == 2
     assert saved[0]["original_play_indexes"] == [0, 1]
 
 

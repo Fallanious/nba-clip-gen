@@ -15,6 +15,10 @@ The project has two independently built apps sharing the existing Neon database:
 
 See [Eye Test setup and deployment](../eyetest/README.md) for database access, rate limits, and production hosting. Ollama is only required for CLIP's matching workflow.
 
+Match Timestamps skips timeouts and substitutions before grouping plays. Existing clips for those events are left untouched.
+
+Rerunning Match Timestamps updates matched clips in place, preserving their IDs and player links. New matches get new IDs. Clips missed by a scan keep their previous windows. Use the same play-by-play file for reruns, since a changed source requires separate reconciliation.
+
 ## Focused Workflow Docs
 
 - [Clip Generation and Labeling Pipeline](docs/clip-generation-labeling-pipeline.md)
@@ -364,7 +368,7 @@ matches, use the search link and paste a highlight URL. Standard NBA highlight
 filenames enable automatic local film detection. Other filenames may require
 manual selection in Splice.
 
-Start downloads as you browse. Once a film appears, choose **Set up**, fetch
+Start downloads as you browse. Once a film appears, choose **Upload & open Splice** to start a private bucket upload and immediately open that local film. Upload status appears below the Splice steps. You can also skip uploading. Fetch
 missing play-by-play, and use **Match plays** to mark the scoreboard and adjust
 buffer and sample interval. Start the job before opening another film.
 Unsubmitted settings are not saved across films. Track jobs in Processes.
