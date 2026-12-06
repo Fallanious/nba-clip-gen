@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { startDownload } from '../api';
 
 interface Props {
+  initialUrl?: string;
   onStarted?: () => void;
 }
 
-export default function DownloadVideo({ onStarted }: Props) {
-  const [url, setUrl] = useState('');
+export default function DownloadVideo({ onStarted, initialUrl = "" }: Props) {
+  const [url, setUrl] = useState(initialUrl);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [ok, setOk] = useState(true);

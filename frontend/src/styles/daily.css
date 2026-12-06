@@ -1,0 +1,4 @@
+.daily { padding: 1rem; border: 1px solid #8886; border-radius: 12px; margin-bottom: 1.5rem; }
+.daily-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .75rem 0; }
+.daily-row :is(input, select) { width: auto; max-width: 100%; }
+.daily button { overflow-wrap: anywhere; max-width: 100%; }
