@@ -31,6 +31,8 @@ CREATE TABLE games (
   home_team_id smallint NOT NULL REFERENCES teams(id),
   away_team_id smallint NOT NULL REFERENCES teams(id),
   s3_key text,
+  video_codec text,
+  audio_codec text,
   duration_s numeric(9,3),
   created_at timestamptz NOT NULL DEFAULT now(),
   CHECK (home_team_id <> away_team_id)

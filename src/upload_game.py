@@ -63,6 +63,8 @@ def prepare_and_upload(video_arg):
             home_code=parsed["home_code"],
             away_code=away_code,
             s3_key=key,
+            video_codec=info["video_codec"],
+            audio_codec=info["audio_codec"],
             duration_s=get_video_duration(upload_path),
         )
         print(f"✓ Game stored: id {game_id}, s3_key {key}", flush=True)

@@ -280,6 +280,8 @@ def save_uploaded_game(
     away_code: str,
     s3_key: str,
     duration_s: Any = None,
+    video_codec: str | None = None,
+    audio_codec: str | None = None,
 ) -> int:
     """Insert the game row for an uploaded film. A repeat upload updates the S3 key."""
     conn_params = assert_persist_ready(database_url)
@@ -300,11 +302,13 @@ def save_uploaded_game(
             row = conn.execute(
                 """
                 INSERT INTO games (
-                  bbref_id, season, game_date, home_team_id, away_team_id, s3_key, duration_s
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                  bbref_id, season, game_date, home_team_id, away_team_id, s3_key, duration_s, video_codec, audio_codec
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (bbref_id) DO UPDATE
                   SET s3_key = EXCLUDED.s3_key,
-                      duration_s = EXCLUDED.duration_s
+                      duration_s = EXCLUDED.duration_s,
+                      video_codec = EXCLUDED.video_codec,
+                      audio_codec = EXCLUDED.audio_codec
                 RETURNING id
                 """,
                 (
@@ -315,6 +319,8 @@ def save_uploaded_game(
                     away[0],
                     s3_key,
                     duration,
+                    video_codec,
+                    audio_codec,
                 ),
             ).fetchone()
     return int(row[0])

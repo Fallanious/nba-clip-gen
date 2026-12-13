@@ -43,7 +43,7 @@ def probe_video(video_path):
     """Return storage-relevant metadata, or None when ffprobe cannot read the file."""
     cmd = [
         "ffprobe", "-v", "error",
-        "-show_entries", "stream=height,codec_type:format=format_name,duration,size",
+        "-show_entries", "stream=height,codec_type,codec_name:format=format_name,duration,size",
         "-of", "json",
         video_path,
     ]
@@ -62,5 +62,7 @@ def probe_video(video_path):
         "height": height,
         "duration": (data.get("format") or {}).get("duration"),
         "size": int((data.get("format") or {}).get("size") or 0),
+        "video_codec": next((s.get("codec_name") for s in data.get("streams", []) if s.get("codec_type") == "video"), None),
+        "audio_codec": next((s.get("codec_name") for s in data.get("streams", []) if s.get("codec_type") == "audio"), None),
         "has_audio": any(s.get("codec_type") == "audio" for s in data.get("streams", [])),
     }
