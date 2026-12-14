@@ -53,7 +53,7 @@ export default function UploadGame({ videos, onStarted }: Props) {
         </select>
       </div>
       {gameKey && chosen && <p className="file-note">Saves as games/{gameKey}.{chosen.name.split('.').pop()}</p>}
-      {chosen && !chosen.parsed?.bbref_id && <p className="download-message failure">This filename needs both teams and a date, like TEAM at TEAM | FULL GAME HIGHLIGHTS | Month D, YYYY.</p>}
+      {chosen && !gameKey && <p className="download-message failure">This filename needs both teams and a date, like TEAM at TEAM | FULL GAME HIGHLIGHTS | Month D, YYYY.</p>}
       <button onClick={handleUpload} disabled={!gameKey || busy}>
         {busy ? 'Starting…' : 'Upload'}
       </button>
