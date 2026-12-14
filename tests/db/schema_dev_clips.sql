@@ -1,5 +1,6 @@
--- Isolated test schema matching the 2026-11-08 DEV catalog snapshot.
--- Not a migration. Not applied to Neon.
+-- Isolated test schema. CREATE matches the 2026-11-08 DEV catalog snapshot,
+-- plus video_codec and audio_codec. The ALTER below is the G League identity
+-- change and is applied to the DEV catalog.
 
 CREATE TYPE clip_role AS ENUM (
   'shot', 'assist', 'block', 'steal', 'rebound', 'foul', 'fouled', 'turnover'
@@ -70,3 +71,31 @@ CREATE TABLE clip_players (
   game_date date NOT NULL,
   PRIMARY KEY (player_id, clip_id, role)
 );
+
+BEGIN;
+
+ALTER TABLE teams
+    ADD COLUMN league_id text NOT NULL DEFAULT '00' CHECK (league_id IN ('00', '20')),
+    DROP CONSTRAINT teams_abbr_key,
+    ADD UNIQUE (league_id, abbr),
+    ADD UNIQUE (league_id, id);
+
+ALTER TABLE games
+    ADD COLUMN league_id text NOT NULL DEFAULT '00' CHECK (league_id IN ('00', '20')),
+    ADD COLUMN source_game_id text,
+    ALTER COLUMN bbref_id DROP NOT NULL,
+    ADD UNIQUE (league_id, source_game_id),
+    ADD CHECK ((league_id = '00' AND bbref_id IS NOT NULL AND source_game_id IS NULL)
+            OR (league_id = '20' AND source_game_id IS NOT NULL
+                AND source_game_id ~ '^20[0-9]{8}$' AND bbref_id IS NULL)),
+    ADD FOREIGN KEY (league_id, home_team_id) REFERENCES teams (league_id, id),
+    ADD FOREIGN KEY (league_id, away_team_id) REFERENCES teams (league_id, id);
+
+COMMIT;
+BEGIN;
+ALTER TABLE players
+    ADD COLUMN nba_person_id bigint UNIQUE,
+    ADD COLUMN g_league_team_id smallint REFERENCES teams(id) ON DELETE SET NULL,
+    ALTER COLUMN bbref_id DROP NOT NULL,
+    ADD CHECK (bbref_id IS NOT NULL OR nba_person_id IS NOT NULL);
+COMMIT;

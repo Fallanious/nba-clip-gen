@@ -809,13 +809,15 @@ def main():
             "(shared group video window). Each clip then gets its player links. "
             "A name that is not exactly one player on the two teams is skipped."
         )
-        game_bbref_id = os.environ.get("MATCHER_GAME_BBREF_ID") or os.path.splitext(
-            os.path.basename(args.playbyplay)
-        )[0]
+        source_key = os.path.splitext(os.path.basename(args.playbyplay))[0]
+        if re.fullmatch(r"20[0-9]{8}", source_key):
+            identity = {"league_id": "20", "source_game_id": source_key}
+        else:
+            identity = {"game_bbref_id": os.environ.get("MATCHER_GAME_BBREF_ID") or source_key}
         report = persist_matched_output(
             matched_plays,
             database_url=database_url,
-            game_bbref_id=game_bbref_id,
+            **identity,
             pbp_hash=pbp_hash,
             original_plays=frozen_plays,
         )

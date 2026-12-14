@@ -267,7 +267,7 @@ def main():
     counts = Counter()
     with psycopg.connect(**params) as conn:
         games = conn.execute(
-            "SELECT id, bbref_id FROM games WHERE EXISTS "
+            "SELECT id, bbref_id FROM games WHERE league_id = '00' AND EXISTS "
             "(SELECT 1 FROM clips WHERE game_id=games.id) ORDER BY id FOR UPDATE"
         ).fetchall()
         for game_id, key in games:

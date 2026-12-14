@@ -49,7 +49,7 @@ def discover(day):
                 if not parsed:
                     continue
                 for game in games:
-                    if (parsed["bbref_id"] == game["key"] and game["away"]
+                    if (parsed.get("bbref_id") == game["key"] and game["away"]
                             and TEAM_CODES.get(parsed["away_team"]) == game["away"]):
                         url = "https://www.youtube.com/watch?v=" + entry["id"]
                         if url not in game["urls"]:

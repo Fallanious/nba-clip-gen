@@ -375,3 +375,24 @@ Unsubmitted settings are not saved across films. Track jobs in Processes.
 
 For the same results as JSON, run `python3 src/daily_games.py` with an optional
 ISO date such as `2026-11-30`.
+
+### G League imports
+
+Apply Eye Test's `migrations/003_game_leagues.sql` to the shared database before using
+the updated importer. In Download, paste the YouTube URL. For official NBA G League channel videos, CLIP matches
+the teams and game date in the title to the league schedule. For undated titles,
+the upload date selects the season and rules out later games. Multiple completed
+meetings require the official game URL. For ambiguous matchups or other
+channels, paste the official game URL into the optional G League field. Select the resulting film in Upload and Game data as usual.
+
+From the CLIP root, the same workflow for Westchester at Raptors 905 is:
+
+```sh
+python src/download_video.py 'https://www.youtube.com/watch?v=rupokiV2GXY'
+python src/scrape_playbyplay.py 2052600082
+python src/upload_game.py "film/Westchester Knicks at Raptors 905 - 2026-11-20 [2052600082].mp4"
+```
+
+Use the extension printed by the downloader. The uploader reads the official ID
+from the filename, gets the game date and both teams from NBA Stats, and writes league
+`20`. Play-by-play uses the same nba_api PlayByPlayV3 endpoint as NBA games.

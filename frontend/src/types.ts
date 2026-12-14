@@ -9,12 +9,14 @@ export interface Video {
 }
 
 export interface ParsedVideo {
-  away_team: string;
-  home_team: string;
-  home_code: string;
-  date: string;
-  bbref_id: string;
-  bbref_url: string;
+  away_team?: string;
+  home_team?: string;
+  home_code?: string;
+  date?: string;
+  bbref_id?: string;
+  source_game_id?: string;
+  league_id?: string;
+  bbref_url?: string;
   expected_pbp: string;
 }
 

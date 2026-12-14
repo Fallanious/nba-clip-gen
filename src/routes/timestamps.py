@@ -3,6 +3,7 @@
 import os
 import re as _re
 from pathlib import Path
+from g_league import GAME_ID, film_game_id
 import json
 from flask import Blueprint, jsonify, request
 
@@ -20,10 +21,15 @@ def infer_video_from_timestamps(ts_filename):
 
     film_dir = os.path.join(BASE_DIR, "film")
     if os.path.isdir(film_dir):
-        for ext in (".mp4", ".mkv", ".webm"):
+        extensions = (".mp4", ".mkv", ".webm")
+        for ext in extensions:
             candidate = os.path.join(film_dir, name + ext)
             if os.path.exists(candidate):
                 return f"film/{name}{ext}"
+        if GAME_ID.fullmatch(name):
+            for path in sorted(Path(film_dir).iterdir()):
+                if film_game_id(path.stem) == name and path.suffix in extensions and path.is_file():
+                    return f"film/{path.name}"
     return None
 
 

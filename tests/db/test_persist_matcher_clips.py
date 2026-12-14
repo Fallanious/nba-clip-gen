@@ -836,3 +836,29 @@ def test_other_neon_host_is_refused_before_connect():
             pbp_hash=digest,
             original_plays=stamped,
         )
+
+
+def test_g_league_roster_refresh_preserves_player_id_and_nba_team(postgres_url):
+    import psycopg
+    from import_g_league_rosters import sync
+
+    _reset(postgres_url)
+    def player(person, name):
+        first, last = name.split()
+        return dict(PERSON_ID=person, DISPLAY_FIRST_LAST=name, DISPLAY_LAST_COMMA_FIRST=f"{last}, {first}",
+                    TEAM_ABBREVIATION="FIC", TEAM_NAME="Affiliate", TEAM_CITY="Fiction")
+
+    roster = [player(123, "Dual Player"), player(456, "New Player")]
+    with psycopg.connect(postgres_url) as conn:
+        existing, nba_team = conn.execute("""
+            INSERT INTO players (bbref_id, full_name, first_name, last_name, team_id)
+            SELECT 'dualpl01','Dual Player','Dual','Player',id FROM teams WHERE abbr='FIC'
+            RETURNING id, team_id
+        """).fetchone()
+        counts = sync(conn, roster)
+        assert (counts["inserted"], counts["linked"]) == (1, 1)
+        assert sync(conn, roster) == {"departed": 0, "active": 2, "teams": 1}
+        assert conn.execute("SELECT id, team_id FROM players WHERE nba_person_id=123").fetchone() == (existing, nba_team)
+        assert conn.execute("SELECT count(*) FROM players WHERE g_league_team_id IS NOT NULL").fetchone() == (2,)
+        assert sync(conn, roster[1:])["departed"] == 1
+        assert conn.execute("SELECT team_id, g_league_team_id FROM players WHERE id=%s", (existing,)).fetchone() == (nba_team, None)

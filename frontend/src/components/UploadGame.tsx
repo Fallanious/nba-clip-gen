@@ -16,6 +16,8 @@ export default function UploadGame({ videos, onStarted }: Props) {
   const [ok, setOk] = useState(true);
   const chosen = videos.find(item => item.path === video);
 
+  const gameKey = chosen?.parsed?.source_game_id ?? chosen?.parsed?.bbref_id;
+
   const handleUpload = async () => {
     if (!video || busy) return;
     setBusy(true);
@@ -50,9 +52,9 @@ export default function UploadGame({ videos, onStarted }: Props) {
           ))}
         </select>
       </div>
-      {chosen?.parsed?.bbref_id && <p className="file-note">Saves as games/{chosen.parsed.bbref_id}.mkv</p>}
+      {gameKey && chosen && <p className="file-note">Saves as games/{gameKey}.{chosen.name.split('.').pop()}</p>}
       {chosen && !chosen.parsed?.bbref_id && <p className="download-message failure">This filename needs both teams and a date, like TEAM at TEAM | FULL GAME HIGHLIGHTS | Month D, YYYY.</p>}
-      <button onClick={handleUpload} disabled={!chosen?.parsed?.bbref_id || busy}>
+      <button onClick={handleUpload} disabled={!gameKey || busy}>
         {busy ? 'Starting…' : 'Upload'}
       </button>
       {message && <p className={`download-message ${ok ? 'success' : 'failure'}`}>{message}</p>}

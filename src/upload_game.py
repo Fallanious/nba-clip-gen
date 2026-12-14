@@ -7,6 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from g_league import g_league_metadata
 from persist_matcher_clips import PersistRefused, direct_database_url, save_uploaded_game
 from routes.videos import TEAM_CODES, game_output_name
 from services.storage import s3_key_for_game, upload_game
@@ -43,25 +44,27 @@ def prepare_and_upload(video_arg):
         print("Error: ffprobe could not read this video.")
         return 1
 
-    bbref_id = parsed["bbref_id"]
-    away_code = TEAM_CODES.get(parsed["away_team"])
-    if not away_code:
-        print(f"Error: {parsed['away_team']} is not a known team.")
-        return 1
     upload_path = path
     try:
+        if parsed.get("league_id") == "20":
+            key_id = parsed["source_game_id"]
+            metadata = g_league_metadata(key_id)
+        else:
+            key_id = parsed["bbref_id"]
+            away = TEAM_CODES.get(parsed["away_team"])
+            if not away:
+                raise ValueError(f"{parsed['away_team']} is not a known team.")
+            metadata = dict(league_id="00", bbref_id=key_id, game_date=parsed["date"],
+                            home_code=parsed["home_code"], away_code=away)
         print("Uploading original file without conversion.", flush=True)
         size = os.path.getsize(upload_path)
-        key = s3_key_for_game(bbref_id, upload_path)
+        key = s3_key_for_game(key_id, upload_path)
         print(f"Uploading {key} ({size / (1024 * 1024):.0f} MB) in 64 MB parts.", flush=True)
-        upload_game(upload_path, bbref_id, progress=_progress(size))
+        upload_game(upload_path, key_id, progress=_progress(size))
         print(f"✓ UPLOAD COMPLETE: {key}", flush=True)
         game_id = save_uploaded_game(
             database_url=direct_database_url(os.environ.get("DATABASE_URL", "")),
-            bbref_id=bbref_id,
-            game_date=parsed["date"],
-            home_code=parsed["home_code"],
-            away_code=away_code,
+            **metadata,
             s3_key=key,
             video_codec=info["video_codec"],
             audio_codec=info["audio_codec"],

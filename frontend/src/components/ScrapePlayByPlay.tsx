@@ -15,7 +15,8 @@ interface Props {
 
 export default function ScrapePlayByPlay({ pbpFiles, videos, video, chooseVideo, onComplete }: Props) {
   const [manualId, setManualId] = useState<{ video: string; id: string } | null>(null);
-  const gameKey = videos.find(file => file.path === video)?.parsed?.bbref_id;
+  const selected = videos.find(file => file.path === video)?.parsed;
+  const gameKey = selected?.source_game_id ?? selected?.bbref_id;
   const url = manualId?.video === video ? manualId.id : gameKey ?? '';
   const [outcome, setOutcome] = useState<'idle' | 'running' | 'success' | 'failure'>('idle');
   const [message, setMessage] = useState('');
@@ -86,12 +87,12 @@ export default function ScrapePlayByPlay({ pbpFiles, videos, video, chooseVideo,
           setOutcome('idle');
           const game = videos.find(file => file.path === path)?.parsed;
           if (!game) return;
-          const cached = pbpFiles.find(file => file.name === game.expected_pbp && file.size > 2);
+          const cached = pbpFiles.find(file => file.path === `playbyplay/${game.expected_pbp}` && file.size > 2);
           if (cached) {
             setOutcome('success');
             setMessage(`Using saved NBA play-by-play: ${cached.path}`);
           } else {
-            void handleScrape(game.bbref_id);
+            void handleScrape(game.source_game_id ?? game.bbref_id ?? '');
           }
         }}>
           <option value="">-- Select Video --</option>

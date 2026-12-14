@@ -14,6 +14,7 @@ from nba_api.stats.endpoints.boxscoresummaryv3 import BoxScoreSummaryV3
 from nba_api.stats.endpoints.leaguegamelog import LeagueGameLog
 from nba_api.stats.endpoints.playbyplayv3 import PlayByPlayV3
 
+from g_league import GAME_ID
 from persist_matcher_clips import nba_season
 
 
@@ -103,7 +104,7 @@ def save_atomic(path, writer):
 def fetch_game(key, formats="both"):
     key = game_key(key)
     nba_id = resolve_game(key)
-    if key.isdigit():
+    if key.isdigit() and not GAME_ID.fullmatch(key):
         summary = BoxScoreSummaryV3(game_id=nba_id, timeout=25).game_summary.get_dict()
         (row,) = summary["data"]
         game = dict(zip(summary["headers"], row))

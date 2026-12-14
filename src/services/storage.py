@@ -3,6 +3,8 @@
 import os
 import re
 
+from g_league import GAME_ID
+
 try:
     import boto3
 except ImportError:
@@ -76,7 +78,8 @@ def s3_key_for_game(bbref_id, video_path):
     Raises:
         ValueError: If bbref_id format is invalid or the extension is unsupported
     """
-    bbref_id = _validate_bbref_id(bbref_id)
+    if not isinstance(bbref_id, str) or not GAME_ID.fullmatch(bbref_id):
+        _validate_bbref_id(bbref_id)
     ext = os.path.splitext(video_path)[1].lower()
     if ext not in CONTENT_TYPES:
         raise ValueError(f"Unsupported video format: {ext}")
@@ -102,7 +105,7 @@ def upload_game(video_path, bbref_id, progress=None):
     if boto3 is None:
         raise RuntimeError("boto3 is required for S3 uploads. Install it with: pip install boto3")
 
-    bbref_id = _validate_bbref_id(bbref_id)
+    key = s3_key_for_game(bbref_id, video_path)
 
     s3 = boto3.client("s3")
     bucket = os.environ.get("S3_BUCKET")
@@ -110,7 +113,6 @@ def upload_game(video_path, bbref_id, progress=None):
     if not bucket:
         raise ValueError("S3_BUCKET environment variable not set")
 
-    key = s3_key_for_game(bbref_id, video_path)
     content_type = content_type_for(video_path)
 
     # upload_file splits large games into parts and sends several parts at once.

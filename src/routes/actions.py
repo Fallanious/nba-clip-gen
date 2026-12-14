@@ -89,7 +89,17 @@ def download_video():
     if not url:
         return jsonify({"error": "URL is required"}), 400
 
-    job_id = _start_job(["python3", "src/download_video.py", url], kind="Download", label=url)
+    from g_league import validate_download_game
+    league_id = request.json.get("league_id", "00")
+    game_id = request.json.get("game_id")
+    try:
+        game_id = validate_download_game(league_id, game_id)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    options = ["--league-id", "20"] if league_id == "20" else []
+    if game_id:
+        options.extend(["--game-id", game_id])
+    job_id = _start_job(["python3", "src/download_video.py", url, *options], kind="Download", label=url)
     return jsonify({"job_id": job_id, "message": "Download started"})
 
 
@@ -126,7 +136,7 @@ def match_timestamps():
 
     from routes.videos import parse_video_filename
     game = parse_video_filename(os.path.basename(video))
-    if game and os.path.basename(playbyplay) != game["bbref_id"] + ".json":
+    if game and os.path.basename(playbyplay) != os.path.basename(game["expected_pbp"]):
         return jsonify({"error": "Select the play-by-play file for this video."}), 400
 
     label = os.path.basename(video)
@@ -223,5 +233,5 @@ def upload_video():
         kind="Upload",
         label=os.path.basename(path),
     )
-    return jsonify({"job_id": job_id, "message": "Upload started", "bbref_id": parsed["bbref_id"]})
+    return jsonify({"job_id": job_id, "message": "Upload started", **{key: parsed[key] for key in ("bbref_id", "league_id", "source_game_id") if key in parsed}})
 

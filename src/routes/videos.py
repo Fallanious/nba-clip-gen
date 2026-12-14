@@ -3,6 +3,7 @@
 import os
 import re
 from datetime import datetime
+from g_league import film_game_id
 from flask import Blueprint, jsonify, send_from_directory
 
 bp = Blueprint("videos", __name__)
@@ -45,6 +46,9 @@ TEAM_CODES = {
 
 def parse_video_filename(filename):
     """Parse video filename to extract teams and date."""
+    key = film_game_id(os.path.splitext(os.path.basename(filename))[0])
+    if key:
+        return {"league_id": "20", "source_game_id": key, "expected_pbp": f"nba/{key}.json"}
     # Titles look like "AWAY at HOME ｜ FULL GAME HIGHLIGHTS ｜ February 2, 2026".
     # Extra words such as "NBA PRESEASON" may sit in front of FULL GAME HIGHLIGHTS.
     pattern = r"(.+?)\s+at\s+(.+?)\s+[｜|].*?\bFULL GAME(?: \d+)? HIGHLIGHTS\s+[｜|]\s+(\w+)\s+(\d+),?\s+(\d{4})"
@@ -102,7 +106,7 @@ def game_output_name(filename, ext=".mkv"):
     stem = os.path.splitext(os.path.basename(filename))[0]
     new_name = f"{stem}{ext}"
     again = parse_video_filename(new_name)
-    if not again or again["bbref_id"] != parsed["bbref_id"]:
+    if not again or again["expected_pbp"] != parsed["expected_pbp"]:
         raise ValueError("The new filename would lose the teams or the date.")
     return new_name, parsed
 
@@ -171,12 +175,12 @@ def get_suggested_pbp(video_path):
         return jsonify({
             "suggested": expected_path,
             "filename": result["expected_pbp"],
-            "game_info": f"{result['away_team']} at {result['home_team']} ({result['date']})",
+            "game_info": result.get("source_game_id") or f"{result['away_team']} at {result['home_team']} ({result['date']})",
         })
     return jsonify({
         "suggested": None,
         "expected": result["expected_pbp"],
-        "bbref_url": result["bbref_url"],
+        "bbref_url": result.get("bbref_url"),
         "reason": f"File {result['expected_pbp']} not found. You may need to scrape it first.",
     })
 

@@ -91,8 +91,8 @@ export async function fetchPlays(filePath: string): Promise<PlaysResponse> {
 
 // ============ Actions ============
 
-export async function startDownload(url: string): Promise<JobStartResponse> {
-  return postJSON('/api/download', { url });
+export async function startDownload(url: string, gameId = ''): Promise<JobStartResponse> {
+  return postJSON('/api/download', gameId ? { url, league_id: '20', game_id: gameId } : { url });
 }
 
 export async function startScrape(url: string): Promise<JobStartResponse> {

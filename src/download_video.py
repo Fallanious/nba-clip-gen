@@ -1,4 +1,6 @@
 import os
+import json
+from pathlib import Path
 import re
 import sys
 import time
@@ -9,6 +11,7 @@ import subprocess
 import threading
 import tempfile
 
+from g_league import film_stem, g_league_metadata, resolve_video_stem, validate_download_game
 from prepare_download import prepare_download
 from urllib.parse import urlparse
 
@@ -407,7 +410,7 @@ def build_ytdlp_cmd(url, resolution=None, runtime=None, output_template=None):
     return _with_venv_python(cmd)
 
 
-def download_video(url, output_folder="film", resolution=None):
+def download_video(url, output_folder="film", resolution=None, *, league_id="00", game_id=None):
     """
     Download video using yt-dlp with recommended invocation.
 
@@ -425,6 +428,7 @@ def download_video(url, output_folder="film", resolution=None):
         subprocess.CalledProcessError: If yt-dlp fails
         subprocess.TimeoutExpired: If download times out
     """
+    game_id = validate_download_game(league_id, game_id)
     _validate_youtube_url(url)
 
     if os.path.isabs(output_folder):
@@ -439,6 +443,9 @@ def download_video(url, output_folder="film", resolution=None):
     with tempfile.TemporaryDirectory(prefix=".download-", dir=output_path) as staging:
         template = os.path.join(staging, "%(title)s.%(ext)s")
         cmd = build_ytdlp_cmd(url, resolution=resolution, output_template=template)
+
+        if game_id is None:
+            cmd.insert(cmd.index("--"), "--write-info-json")
 
         print(f"Downloading to {output_folder}...")
         print(f"Resolution: {resolve_resolution(resolution)}p")
@@ -462,9 +469,23 @@ def download_video(url, output_folder="film", resolution=None):
         if not saved:
             raise RuntimeError("Download failed: no video file was saved")
 
+        if game_id is None:
+            metadata = Path(saved).with_suffix(".info.json")
+            if not metadata.is_file():
+                raise ValueError("YouTube download metadata is missing. Retry the download.")
+            stem = resolve_video_stem(json.loads(metadata.read_text(encoding="utf-8")), league_id)
+        else:
+            game = g_league_metadata(game_id)
+            teams = game["team_details"]
+            stem = film_stem(" ".join(teams[game["away_code"]]), " ".join(teams[game["home_code"]]),
+                             game["game_date"], game_id)
+        if stem:
+            print(f"G League game: {stem}", flush=True)
+
         encode_dir = tempfile.mkdtemp(prefix=".encode-", dir=staging)
         prepared = prepare_download(saved, os.path.join(encode_dir, "encoded.mp4"), run_ytdlp_subprocess)
-        final_path = os.path.join(output_path, os.path.basename(saved))
+        filename = stem + os.path.splitext(saved)[1] if stem else os.path.basename(saved)
+        final_path = os.path.join(output_path, filename)
         os.replace(prepared, final_path)
         print(f"Saved {os.path.basename(final_path)}")
         return final_path
@@ -490,6 +511,8 @@ Examples:
         """,
     )
 
+    parser.add_argument("--league-id", choices=("00", "20"), default="00")
+    parser.add_argument("--game-id", help="Optional official G League game page URL or game ID")
     parser.add_argument("url", help="YouTube video URL to download (HTTPS only)")
     parser.add_argument(
         "--resolution",
@@ -511,7 +534,7 @@ def main():
     args = parser.parse_args()
 
     try:
-        download_video(args.url, args.output_folder, args.resolution)
+        download_video(args.url, args.output_folder, args.resolution, league_id=args.league_id, game_id=args.game_id)
     except JsRuntimeNotFound as e:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(1)

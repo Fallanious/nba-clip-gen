@@ -82,6 +82,9 @@ def fake_run(monkeypatch, tmp_path):
             tmpl = argv[argv.index("-o") + 1]
             out = tmpl.replace("%(title)s", "Game").replace("%(id)s", "abc").replace("%(ext)s", "mp4")
             os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+            if "--write-info-json" in argv:
+                with open(os.path.splitext(out)[0] + ".info.json", "w") as metadata:
+                    metadata.write('{"title":"Game","channel_id":"NBA"}')
             open(out, "wb").write(b"\x1aE\xdf\xa3fake-mkv")
 
     def run(cmd, *a, **k):

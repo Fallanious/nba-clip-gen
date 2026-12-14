@@ -7,6 +7,7 @@ interface Props {
 }
 
 export default function DownloadVideo({ onStarted, initialUrl = "" }: Props) {
+  const [gameId, setGameId] = useState('');
   const [url, setUrl] = useState(initialUrl);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -18,7 +19,7 @@ export default function DownloadVideo({ onStarted, initialUrl = "" }: Props) {
     setOk(true);
     setMessage('Starting download...');
     try {
-      const data = await startDownload(url.trim());
+      const data = await startDownload(url.trim(), gameId.trim());
       if (data.error) {
         setOk(false);
         setMessage(data.error);
@@ -45,6 +46,11 @@ export default function DownloadVideo({ onStarted, initialUrl = "" }: Props) {
           onChange={e => setUrl(e.target.value)}
           placeholder="https://www.youtube.com/watch?v=..."
         />
+      </div>
+      <div className="form-group">
+        <label htmlFor="g-league-id">G League game page (optional)</label>
+        <input id="g-league-id" value={gameId} placeholder="https://gleague.nba.com/game/…"
+          onChange={e => setGameId(e.target.value)} />
       </div>
       <button onClick={handleDownload} disabled={!url.trim() || busy}>
         {busy ? 'Starting…' : 'Download'}
