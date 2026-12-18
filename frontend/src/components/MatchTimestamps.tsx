@@ -65,9 +65,9 @@ interface Props {
 export default function MatchTimestamps({
   videos, video, chooseVideo, pbp, setPbp, pbpFiles, onRefreshVideos, onRefreshPBP,
 }: Props) {
-  const [buffer, setBuffer] = useState<number | ''>(3);
-  const [interval, setInterval_] = useState<number | ''>(2);
-  const [maxPlays, setMaxPlays] = useState<number | ''>(50);
+  const [buffer, setBuffer] = useState<number | ''>(5);
+  const [interval, setInterval_] = useState<number | ''>(1);
+  const [maxPlays, setMaxPlays] = useState<number | ''>(100);
   const [startTime, setStartTime] = useState<number | ''>(50);
   const [workers, setWorkers] = useState<number | ''>(1);
   const [starting, setStarting] = useState(false);
