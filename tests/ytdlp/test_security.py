@@ -535,7 +535,7 @@ class TestSupplyChain:
         assert os.path.isfile(lock_path), "requirements.lock is missing"
         lock = open(lock_path, encoding="utf-8").read()
         assert "--hash=sha256:" in lock
-        assert "yt-dlp==2026.10.26" in lock
+        assert "yt-dlp==2026.12.12" in lock
         for pkg in ("boto3==", "sqlalchemy==", "python-dotenv==", "psycopg==", "alembic==", "click=="):
             assert pkg in lock
         assert "flask==3.1.0" not in lock
@@ -549,7 +549,7 @@ class TestSupplyChain:
 
     def test_runtime_requirements_pin_ytdlp_and_db_libs(self):
         req = open(os.path.join(REPO_ROOT, "requirements.txt"), encoding="utf-8").read()
-        assert "yt-dlp==2026.10.26" in req
+        assert "yt-dlp==2026.12.12" in req
         for pkg in ("psycopg==", "alembic==", "click==", "boto3==", "sqlalchemy==", "python-dotenv=="):
             assert pkg in req
         for dev in ("uv==", "pylint==", "black==", "ruff==", "pytest=="):

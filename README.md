@@ -26,7 +26,7 @@ Rerunning Match Timestamps updates matched clips in place, preserving their IDs 
 ## Requirements
 
 ### System Dependencies
-- **Python 3.7+**
+- **Python 3.12 (matches the dependency locks)**
 - **ffmpeg** - Required for video processing
 - **Node.js or Deno** - Required by yt-dlp for YouTube downloads (see JS Runtime below)
 - **Ollama** - Local LLM server for vision analysis (see setup below)
@@ -95,9 +95,21 @@ The backend expects Ollama at `http://localhost:11434`. The Web UI status bar sh
 
 ### Python Packages
 ```bash
-pip install -r requirements.txt
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install --require-hashes -r requirements.lock
 # development tools (pytest, ruff, ...):
 pip install -r requirements-dev.txt
+```
+
+If the app still needs an older Python, install the downloader separately.
+The download script prefers `.venv/ytdlp/bin/python` when present. Repeat the
+install command after changing either yt-dlp pin.
+
+```bash
+test -d .venv/ytdlp || uv venv --python 3.12 .venv/ytdlp
+awk '/^[^ ]/ {keep = /^yt-dlp/} keep' requirements.lock |
+  uv pip install --python .venv/ytdlp/bin/python --require-hashes -r -
 ```
 
 Required packages:

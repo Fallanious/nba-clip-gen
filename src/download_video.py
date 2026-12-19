@@ -258,26 +258,15 @@ def resolve_resolution(value):
 
 
 def _with_venv_python(cmd):
-    """
-    Run command with the virtualenv interpreter.
-
-    Routes/jobs.py pattern: python3 on PATH can be old, causing yt-dlp 403s.
-    Downloads must use the venv's interpreter.
-    """
+    """Prefer an isolated downloader when the app uses an older Python."""
     if not cmd:
         return cmd
 
-    venv_python = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        ".venv", "bin", "python",
-    )
-
-    if os.path.isfile(venv_python):
-        return [venv_python] + cmd
-
-    # Prefer the interpreter already running this script (jobs.py launched us
-    # with it). A bare `python3` on PATH is often an older system install whose
-    # yt-dlp gets 403s from YouTube.
+    venv = Path(__file__).absolute().parents[1] / ".venv"
+    for env in (venv / "ytdlp", venv):
+        python = str(env / "bin" / "python")
+        if os.path.isfile(python):
+            return [python] + cmd
     return [sys.executable] + cmd
 
 
@@ -454,8 +443,18 @@ def download_video(url, output_folder="film", resolution=None, *, league_id="00"
         started = time.time()
         timeout = resolve_timeout()
 
+        deadline = time.monotonic() + timeout
         try:
-            run_ytdlp_subprocess(cmd, timeout)
+            try:
+                run_ytdlp_subprocess(cmd, timeout)
+            except subprocess.CalledProcessError as first:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or "unable to download video data: HTTP Error 403" not in str(first.stderr):
+                    raise
+                print("YouTube returned 403. Refreshing and checking available streams...", flush=True)
+                retry = cmd.copy()
+                retry.insert(retry.index("--"), "--check-formats")
+                run_ytdlp_subprocess(retry, remaining)
         except subprocess.CalledProcessError as e:
             sanitized = _sanitize_stderr(e.stderr)
             raise subprocess.CalledProcessError(

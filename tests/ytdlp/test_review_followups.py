@@ -311,3 +311,29 @@ def test_full_game_docs_note_mobile_format():
     import routes.videos as videos
     for text in (readme, videos.serve_video.__doc__ or ""):
         assert "H.264 video and AAC audio" in text
+
+
+def test_isolated_downloader_preferred(monkeypatch):
+    monkeypatch.setattr(os.path, "isfile", lambda path: True)
+    python = dv._with_venv_python(["-m", "yt_dlp"])[0]
+    assert python.endswith(os.path.join(".venv", "ytdlp", "bin", "python"))
+
+
+def test_stream_403_retries_once_with_format_checks(which, monkeypatch, tmp_path):
+    calls = []
+
+    def forbidden(cmd, timeout):
+        calls.append((cmd, timeout))
+        raise subprocess.CalledProcessError(
+            1, cmd, stderr=b"ERROR: unable to download video data: HTTP Error 403: Forbidden"
+        )
+
+    monkeypatch.setattr(dv, "run_ytdlp_subprocess", forbidden)
+    with pytest.raises(subprocess.CalledProcessError) as exc:
+        dv.download_video(URL, str(tmp_path))
+    (first, budget), (retry, remaining) = calls
+    assert "--check-formats" not in first
+    assert retry == first[:-2] + ["--check-formats", "--", URL]
+    assert 0 < remaining <= budget
+    assert b"403" in exc.value.stderr
+    assert not list(tmp_path.iterdir())

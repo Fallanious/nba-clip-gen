@@ -20,7 +20,7 @@ FLOORS = {
     "lxml": "6.1.3",
     "python-dotenv": "1.2.4",
     "requests": "2.34.2",
-    "yt-dlp": "2026.10.26",
+    "yt-dlp": "2026.12.12",
 }
 
 
