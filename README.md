@@ -408,3 +408,29 @@ python src/upload_game.py "film/Westchester Knicks at Raptors 905 - 2026-11-20 [
 Use the extension printed by the downloader. The uploader reads the official ID
 from the filename, gets the game date and both teams from NBA Stats, and writes league
 `20`. Play-by-play uses the same nba_api PlayByPlayV3 endpoint as NBA games.
+
+### Backfill compound clip timing for one game
+
+From the CLIP root, run a read-only comparison with the current matcher groups.
+
+```sh
+.venv/bin/python src/backfill_clip_timing.py --game 202612010PHI > output/plan.json
+cp output/plan.json output/reviewed.json
+```
+
+Keep the original plan for its previous windows and grouping metadata. For each
+group with a `verified_at_s` field, check the period, clock and action in the
+original footage. Use `candidates_s` as starting points. Check nearby frames in
+`output/debug_frames/<scan timestamp>/frame_<second>.jpg` for clock stops and
+highlight cuts. Set only `verified_at_s` to the confirmed video second. Leave it
+null to keep the entire group unchanged if the action is missing or uncertain.
+
+```sh
+.venv/bin/python src/backfill_clip_timing.py --game 202612010PHI --apply output/reviewed.json
+```
+
+Apply rechecks the source and plan under row locks on the guarded database.
+Verified groups use five seconds before the sample and one after. Groups with
+the same anchor and window get metadata changes only. Excluded events such
+as timeouts retain their old rows. No clips are created or removed. Run a new
+comparison after applying to see unresolved groups.
