@@ -550,6 +550,23 @@ def _resolve_roster_player(conn, cache: dict[str, int | None], display: str, tea
     return cache[display]
 
 
+def score_attributes(plays, index):
+    """Scores are away-home after each event, including unmatched events."""
+    event = plays[index]
+    if "score" not in event and "nba_action_id" not in event and "nba_game_id" not in event:
+        # Older non-NBA feeds can lack score data entirely.
+        return {}
+
+    def score_at(i):
+        raw = "0-0" if i < 0 else plays[i].get("score")
+        match = re.fullmatch(r"\s*(\d+)\s*-\s*(\d+)\s*", str(raw))
+        if not match:
+            raise PersistRefused(f"persist refused: missing or invalid score at play {i}")
+        return {"away": int(match[1]), "home": int(match[2])}
+
+    return {"pre_play_score": score_at(index - 1), "post_play_score": score_at(index)}
+
+
 def source_player_roles(event, plays):
     if "nba_action_id" not in event:
         return clip_player_roles(event["description"])
@@ -670,6 +687,7 @@ def persist_matched_output(
                     nba_identity = {k: source[k] for k in ("nba_action_id", "nba_game_id") if k in source}
                     metadata = {
                         **nba_identity,
+                        **score_attributes(original_plays, row["play_index"]),
                         ATTR_INDEXES: row["shared_sequence_indexes"],
                         ATTR_PBP: pbp_hash,
                         ATTR_GROUPING: grouping_hash,

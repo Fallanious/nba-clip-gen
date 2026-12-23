@@ -16,6 +16,7 @@ from persist_matcher_clips import (
     assert_persist_ready,
     direct_database_url,
     game_clock_interval,
+    score_attributes,
 )
 
 TEAMS = {t["nickname"].lower(): t["abbreviation"] for t in get_teams()}
@@ -138,11 +139,6 @@ def align(old, new):
     return result
 
 
-def score(value):
-    away, home = map(int, value.split("-"))
-    return {"away": away, "home": home}
-
-
 def reviewed_window(key, clip_id, event, meta, start, end, reviews):
     review = reviews.get(str(clip_id))
     if not review:
@@ -221,8 +217,7 @@ def plan_game(key, rows, source_dir, reviews):
             nba_action_id=event["nba_action_id"],
             game_clock=event["time"],
             period=event["quarter"],
-            pre_play_score=score(new[j - 1]["score"] if j else "0-0"),
-            post_play_score=score(event["score"]),
+            **score_attributes(new, j),
             legacy_event=dict(
                 play_index=index,
                 description=desc,

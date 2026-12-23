@@ -862,3 +862,27 @@ def test_g_league_roster_refresh_preserves_player_id_and_nba_team(postgres_url):
         assert conn.execute("SELECT count(*) FROM players WHERE g_league_team_id IS NOT NULL").fetchone() == (2,)
         assert sync(conn, roster[1:])["departed"] == 1
         assert conn.execute("SELECT team_id, g_league_team_id FROM players WHERE id=%s", (existing,)).fetchone() == (nba_team, None)
+
+
+def test_scores_use_previous_source_event_and_repair_on_rescan(postgres_url):
+    import psycopg
+
+    _reset(postgres_url)
+    plays = [
+        dict(_pad_slot(0), score="100-103", nba_action_id=433),
+        dict(_pad_slot(1), score="100-105", nba_action_id=434),
+    ]
+    for play in plays:
+        play.update(quarter=4, time="2:29.0", action_type="", player="")
+    plays[0]["time"] = "2:39.0"
+    digest = hashlib.sha256(json.dumps(plays).encode()).hexdigest()
+    stamped = stamp_original_play_indexes(plays)
+    matched = [_group([stamped[1]])]
+    assert _persist(postgres_url, matched, digest, stamped)["inserted"] == 1
+    with psycopg.connect(postgres_url) as conn:
+        attrs = conn.execute("SELECT attributes FROM clips").fetchone()[0]
+        assert attrs["pre_play_score"] == {"away": 100, "home": 103}
+        assert attrs["post_play_score"] == {"away": 100, "home": 105}
+        conn.execute("UPDATE clips SET attributes = attributes - 'pre_play_score'")
+    assert _persist(postgres_url, matched, digest, stamped)["updated"] == 1
+    assert _persist(postgres_url, matched, digest, stamped)["noop"] == 1
